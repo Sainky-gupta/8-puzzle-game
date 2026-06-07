@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>8-Puzzle Solver</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --panel: #1a1a28;
+    --border: #2a2a40;
+    --accent: #7c6aff;
+    --accent2: #ff6b9d;
+    --accent3: #00d4aa;
+    --text: #e8e8f0;
+    --muted: #6666aa;
+    --tile-bg: #1e1e30;
+    --tile-border: #3a3a60;
+    --glow: rgba(124, 106, 255, 0.3);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,106,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,106,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 30px 20px;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 40px;
+  }
+
+  .logo {
+    font-size: 13px;
+    font-family: 'Space Mono', monospace;
+    color: var(--accent);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+    opacity: 0.8;
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 5vw, 4rem);
+    font-weight: 800;
+    background: linear-gradient(135deg, #fff 0%, var(--accent) 50%, var(--accent2) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    line-height: 1.1;
+    letter-spacing: -2px;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 8px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  /* Main layout */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 30px;
+    align-items: start;
+    margin-bottom: 30px;
+  }
+
+  .board-section {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .board-label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .board-label::before, .board-label::after {
+    content: '';
+    width: 30px;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Puzzle board */
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    padding: 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 0 40px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+    width: 310px;
+    height: 310px;
+  }
+
+  .board.goal-board {
+    border-color: rgba(0, 212, 170, 0.3);
+    box-shadow: 0 0 40px rgba(0,0,0,0.5), 0 0 20px rgba(0,212,170,0.1), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .board.current-board {
+    border-color: rgba(124, 106, 255, 0.3);
+    box-shadow: 0 0 40px rgba(0,0,0,0.5), 0 0 20px var(--glow), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  .board.solved {
+    border-color: rgba(0,212,170,0.6) !important;
+    box-shadow: 0 0 60px rgba(0,212,170,0.3) !important;
+    animation: solvedPulse 1s ease;
+  }
+
+  @keyframes solvedPulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+    100% { transform: scale(1); }
+  }
+
+  .tile {
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    aspect-ratio: 1;
+  }
+
+  .tile:not(.empty):not(.image-tile) {
+    background: var(--tile-bg);
+    border: 1px solid var(--tile-border);
+    color: #fff;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.5);
+  }
+
+  .tile:not(.empty):not(.image-tile):hover {
+    background: #252540;
+    border-color: var(--accent);
+    transform: scale(0.97);
+  }
+
+  .tile.n1 { background: linear-gradient(135deg, #1e1e45, #2a2a60) !important; }
+  .tile.n2 { background: linear-gradient(135deg, #1e2a45, #1e3560) !important; }
+  .tile.n3 { background: linear-gradient(135deg, #1e3545, #1e4560) !important; }
+  .tile.n4 { background: linear-gradient(135deg, #1e4535, #1e6045) !important; }
+  .tile.n5 { background: linear-gradient(135deg, #3a1e45, #501e60) !important; }
+  .tile.n6 { background: linear-gradient(135deg, #451e35, #601e45) !important; }
+  .tile.n7 { background: linear-gradient(135deg, #451e1e, #601e1e) !important; }
+  .tile.n8 { background: linear-gradient(135deg, #453a1e, #60501e) !important; }
+
+  .tile.empty {
+    background: transparent;
+    border: 2px dashed rgba(255,255,255,0.05);
+    cursor: default;
+  }
+
+  .tile.image-tile {
+    padding: 0;
+    border: 1px solid var(--tile-border);
+  }
+
+  .tile.image-tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 9px;
+    display: block;
+  }
+
+  .tile.image-tile.empty {
+    background: rgba(0,0,0,0.5) !important;
+    border: 2px dashed rgba(255,255,255,0.05) !important;
+  }
+
+  .tile.image-tile.empty img { display: none; }
+
+  .tile.highlight {
+    animation: tileMove 0.3s ease;
+    border-color: var(--accent) !important;
+  }
+
+  @keyframes tileMove {
+    0% { transform: scale(0.9); opacity: 0.5; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  /* Middle divider */
+  .divider {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding-top: 60px;
+  }
+
+  .divider-line {
+    width: 1px;
+    height: 60px;
+    background: linear-gradient(to bottom, transparent, var(--border), transparent);
+  }
+
+  .divider-icon {
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 16px;
+  }
+
+  /* Controls panel */
+  .controls-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 10px 22px;
+    border-radius: 10px;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.5px;
+  }
+
+  .btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,106,255,0.08);
+    transform: translateY(-1px);
+  }
+
+  .btn-accent {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .btn-accent:hover:not(:disabled) {
+    background: #9580ff;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(124,106,255,0.3);
+  }
+
+  .btn-bfs { background: rgba(124,106,255,0.15); border: 1px solid rgba(124,106,255,0.4); color: #a090ff; }
+  .btn-dfs { background: rgba(255,107,157,0.15); border: 1px solid rgba(255,107,157,0.4); color: #ff8cb5; }
+  .btn-astar { background: rgba(0,212,170,0.15); border: 1px solid rgba(0,212,170,0.4); color: #00d4aa; }
+
+  .btn-bfs:hover:not(:disabled) { background: rgba(124,106,255,0.25); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(124,106,255,0.2); }
+  .btn-dfs:hover:not(:disabled) { background: rgba(255,107,157,0.25); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(255,107,157,0.2); }
+  .btn-astar:hover:not(:disabled) { background: rgba(0,212,170,0.25); transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,212,170,0.2); }
+
+  .separator { width: 1px; height: 32px; background: var(--border); }
+
+  /* Algorithm stats */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s ease;
+  }
+
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+
+  .stat-card.bfs::before { background: var(--accent); }
+  .stat-card.dfs::before { background: var(--accent2); }
+  .stat-card.astar::before { background: var(--accent3); }
+
+  .stat-card.active {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0,0,0,0.3);
+  }
+
+  .stat-card.bfs.active { border-color: rgba(124,106,255,0.4); box-shadow: 0 8px 30px rgba(124,106,255,0.15); }
+  .stat-card.dfs.active { border-color: rgba(255,107,157,0.4); box-shadow: 0 8px 30px rgba(255,107,157,0.15); }
+  .stat-card.astar.active { border-color: rgba(0,212,170,0.4); box-shadow: 0 8px 30px rgba(0,212,170,0.15); }
+
+  .stat-algo {
+    font-size: 10px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-family: 'Space Mono', monospace;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .stat-card.bfs .stat-algo { color: var(--accent); }
+  .stat-card.dfs .stat-algo { color: var(--accent2); }
+  .stat-card.astar .stat-algo { color: var(--accent3); }
+
+  .stat-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .bfs .stat-dot { background: var(--accent); }
+  .dfs .stat-dot { background: var(--accent2); }
+  .astar .stat-dot { background: var(--accent3); }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .stat-value {
+    font-size: 20px;
+    font-weight: 800;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .stat-card.bfs .stat-value { color: #c4bbff; }
+  .stat-card.dfs .stat-value { color: #ffb3cc; }
+  .stat-card.astar .stat-value { color: #80f0dc; }
+
+  .stat-sub {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'Space Mono', monospace;
+    margin-top: 4px;
+  }
+
+  /* Animation controls */
+  .animation-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .anim-label {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .progress-track {
+    flex: 1;
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    cursor: pointer;
+    position: relative;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--accent);
+    transition: width 0.2s ease;
+    width: 0%;
+  }
+
+  .step-counter {
+    font-size: 12px;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    white-space: nowrap;
+    min-width: 70px;
+    text-align: right;
+  }
+
+  /* Image upload section */
+  .image-section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+  }
+
+  .section-title {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 30px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: rgba(124,106,255,0.05);
+  }
+
+  .upload-zone input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    font-size: 32px;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .upload-text {
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .upload-text strong {
+    color: var(--accent);
+  }
+
+  /* Status messages */
+  .status-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 20px;
+    font-size: 13px;
+    font-family: 'Space Mono', monospace;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    min-height: 46px;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+    transition: all 0.3s ease;
+  }
+
+  .status-dot.solving { background: var(--accent); animation: pulse 1s infinite; }
+  .status-dot.solved { background: var(--accent3); }
+  .status-dot.error { background: var(--accent2); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .spinner {
+    display: none;
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(124,106,255,0.3);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .spinner.active { display: block; }
+
+  /* Move indicator */
+  .move-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: rgba(124,106,255,0.15);
+    border: 1px solid rgba(124,106,255,0.3);
+    border-radius: 20px;
+    font-size: 11px;
+    font-family: 'Space Mono', monospace;
+    color: #a090ff;
+  }
+
+  /* Comparison bar */
+  .comparison {
+    margin-top: 12px;
+  }
+
+  .cmp-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-family: 'Space Mono', monospace;
+  }
+
+  .cmp-label { width: 60px; color: var(--muted); flex-shrink: 0; }
+  .cmp-bar-wrap { flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .cmp-bar { height: 100%; border-radius: 3px; transition: width 1s ease; width: 0%; }
+  .cmp-bar.bfs { background: var(--accent); }
+  .cmp-bar.dfs { background: var(--accent2); }
+  .cmp-bar.astar { background: var(--accent3); }
+  .cmp-val { width: 50px; text-align: right; font-size: 11px; }
+
+  @media (max-width: 800px) {
+    .main-grid { grid-template-columns: 1fr; justify-items: center; }
+    .divider { flex-direction: row; padding-top: 0; }
+    .divider-line { width: 60px; height: 1px; }
+    .stats-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="logo">◈ Puzzle Engine v2.0</div>
+    <h1>8-Puzzle Solver</h1>
+    <div class="subtitle">// BFS · DFS · A* · Visual Pathfinding</div>
+  </header>
+
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <div class="spinner" id="spinner"></div>
+    <span id="statusText">Ready — generate a new puzzle to begin</span>
+  </div>
+
+  <div class="main-grid">
+    <div class="board-section">
+      <div class="board-label">Shuffled State</div>
+      <div class="board current-board" id="currentBoard"></div>
+      <div class="move-badge">
+        <span>⟳</span>
+        <span id="moveCount">0</span> moves from goal
+      </div>
+    </div>
+
+    <div class="divider">
+      <div class="divider-line"></div>
+      <div class="divider-icon">⟷</div>
+      <div class="divider-line"></div>
+    </div>
+
+    <div class="board-section">
+      <div class="board-label">Goal State</div>
+      <div class="board goal-board" id="goalBoard"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls-panel">
+    <button class="btn btn-ghost" onclick="newPuzzle()">⟳ New Puzzle</button>
+    <button class="btn btn-ghost" onclick="resetPuzzle()">↺ Reset</button>
+    <div class="separator"></div>
+    <button class="btn btn-bfs" onclick="solveWith('bfs')">⬡ Solve BFS</button>
+    <button class="btn btn-dfs" onclick="solveWith('dfs')">⬢ Solve DFS</button>
+    <button class="btn btn-astar" onclick="solveWith('astar')">★ Solve A*</button>
+    <div class="separator"></div>
+    <button class="btn btn-ghost" onclick="solveAll()" id="solveAllBtn">⚡ Compare All</button>
+  </div>
+
+  <!-- Animation bar -->
+  <div class="animation-bar" id="animBar">
+    <span class="anim-label">Playback</span>
+    <button class="btn btn-ghost" style="padding:8px 14px; font-size:12px;" onclick="prevStep()" id="prevBtn">◀</button>
+    <button class="btn btn-ghost" style="padding:8px 14px; font-size:12px;" onclick="togglePlay()" id="playBtn">▶</button>
+    <button class="btn btn-ghost" style="padding:8px 14px; font-size:12px;" onclick="nextStep()" id="nextBtn">▶|</button>
+    <div class="progress-track" onclick="seekProgress(event)">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <span class="step-counter" id="stepCounter">— / —</span>
+  </div>
+
+  <!-- Algorithm Stats -->
+  <div class="stats-grid">
+    <div class="stat-card bfs" id="statBfs">
+      <div class="stat-algo"><div class="stat-dot"></div>BFS</div>
+      <div class="stat-row">
+        <span class="stat-label">MOVES</span>
+        <span class="stat-value" id="bfsMoves">—</span>
+      </div>
+      <div class="stat-sub" id="bfsNodes">Nodes: —</div>
+      <div class="stat-sub" id="bfsTime">Time: —</div>
+      <div class="comparison" id="bfsCompare" style="display:none">
+        <div class="cmp-row">
+          <span class="cmp-label">BFS</span>
+          <div class="cmp-bar-wrap"><div class="cmp-bar bfs" id="cmpBfs"></div></div>
+          <span class="cmp-val" id="cmpBfsVal"></span>
+        </div>
+        <div class="cmp-row">
+          <span class="cmp-label">DFS</span>
+          <div class="cmp-bar-wrap"><div class="cmp-bar dfs" id="cmpDfs"></div></div>
+          <span class="cmp-val" id="cmpDfsVal"></span>
+        </div>
+        <div class="cmp-row">
+          <span class="cmp-label">A*</span>
+          <div class="cmp-bar-wrap"><div class="cmp-bar astar" id="cmpAstar"></div></div>
+          <span class="cmp-val" id="cmpAstarVal"></span>
+        </div>
+      </div>
+    </div>
+    <div class="stat-card dfs" id="statDfs">
+      <div class="stat-algo"><div class="stat-dot"></div>DFS</div>
+      <div class="stat-row">
+        <span class="stat-label">MOVES</span>
+        <span class="stat-value" id="dfsMoves">—</span>
+      </div>
+      <div class="stat-sub" id="dfsNodes">Nodes: —</div>
+      <div class="stat-sub" id="dfsTime">Time: —</div>
+    </div>
+    <div class="stat-card astar" id="statAstar">
+      <div class="stat-algo"><div class="stat-dot"></div>A*</div>
+      <div class="stat-row">
+        <span class="stat-label">MOVES</span>
+        <span class="stat-value" id="astarMoves">—</span>
+      </div>
+      <div class="stat-sub" id="astarNodes">Nodes: —</div>
+      <div class="stat-sub" id="astarTime">Time: —</div>
+    </div>
+  </div>
+
+  <!-- Image Upload -->
+  <div class="image-section">
+    <div class="section-title">Image Puzzle Mode</div>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" accept="image/*" onchange="handleImageUpload(event)" id="fileInput">
+      <span class="upload-icon">🖼</span>
+      <div class="upload-text">Drop an image or <strong>click to browse</strong></div>
+      <div class="upload-text" style="font-size:12px; margin-top:6px;">JPG, PNG, WebP — becomes a 3×3 sliding puzzle</div>
+    </div>
+    <div style="display:flex; gap:12px; margin-top:12px; justify-content:center;">
+      <button class="btn btn-ghost" onclick="clearImageMode()" id="clearImageBtn" style="display:none">✕ Clear Image</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentState = [];
+let originalState = [];
+let goalState = [1,2,3,4,5,6,7,8,0];
+let imageTiles = null;
+let animStates = [];
+let animIndex = 0;
+let isPlaying = false;
+let playInterval = null;
+let allResults = {};
+
+async function newPuzzle() {
+  stopPlay();
+  const res = await fetch('/api/new_puzzle');
+  const data = await res.json();
+  currentState = data.state;
+  originalState = [...currentState];
+  renderBoards();
+  updateMoveCount();
+  clearStats();
+  setStatus('New puzzle generated — use the solver buttons or drag tiles manually', '');
+}
+
+function resetPuzzle() {
+  stopPlay();
+  currentState = [...originalState];
+  renderBoards();
+  animStates = [];
+  animIndex = 0;
+  updateProgress();
+  setStatus('Puzzle reset to original shuffled state', '');
+}
+
+function renderBoards() {
+  renderBoard('currentBoard', currentState, true);
+  renderBoard('goalBoard', goalState, false);
+  document.getElementById('currentBoard').classList.remove('solved');
+}
+
+function renderBoard(id, state, interactive) {
+  const board = document.getElementById(id);
+  board.innerHTML = '';
+  state.forEach((val, i) => {
+    const tile = document.createElement('div');
+    tile.className = 'tile';
+    if (val === 0) {
+      tile.classList.add('empty');
+    } else if (imageTiles) {
+      tile.classList.add('image-tile');
+      const img = document.createElement('img');
+      img.src = imageTiles[val - 1];
+      tile.appendChild(img);
+    } else {
+      tile.classList.add(`n${val}`);
+      tile.textContent = val;
+    }
+    if (interactive && val !== 0) {
+      tile.onclick = () => moveTile(i);
+    }
+    board.appendChild(tile);
+  });
+}
+
+function moveTile(idx) {
+  const state = currentState;
+  const zeroIdx = state.indexOf(0);
+  const row = Math.floor(idx / 3), col = idx % 3;
+  const zeroRow = Math.floor(zeroIdx / 3), zeroCol = zeroIdx % 3;
+  if (Math.abs(row - zeroRow) + Math.abs(col - zeroCol) !== 1) return;
+  [currentState[idx], currentState[zeroIdx]] = [currentState[zeroIdx], currentState[idx]];
+  renderBoards();
+  updateMoveCount();
+  checkSolved();
+}
+
+function checkSolved() {
+  if (JSON.stringify(currentState) === JSON.stringify(goalState)) {
+    document.getElementById('currentBoard').classList.add('solved');
+    setStatus('🎉 Puzzle solved!', 'solved');
+  }
+}
+
+function updateMoveCount() {
+  let cnt = 0;
+  currentState.forEach((v, i) => { if (v !== 0 && v !== goalState[i]) cnt++; });
+  document.getElementById('moveCount').textContent = cnt;
+}
+
+async function solveWith(algo) {
+  stopPlay();
+  setStatus(`Running ${algo.toUpperCase()}...`, 'solving');
+  document.getElementById('spinner').classList.add('active');
+
+  const res = await fetch('/api/solve', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({state: originalState, algorithm: algo})
+  });
+  const data = await res.json();
+  document.getElementById('spinner').classList.remove('active');
+
+  if (data.error) {
+    setStatus(`${algo.toUpperCase()}: ${data.error}`, 'error');
+    return;
+  }
+
+  allResults[algo] = data;
+  updateStat(algo, data);
+  animStates = data.states;
+  animIndex = 0;
+  currentState = [...originalState];
+  renderBoards();
+  updateProgress();
+
+  document.getElementById(`stat${algo.charAt(0).toUpperCase()+algo.slice(1)}`).classList.add('active');
+  setStatus(
+    `${algo.toUpperCase()} found solution: ${data.moves} moves, ${data.nodes_explored} nodes explored, ${data.time_ms}ms`,
+    'solved'
+  );
+  startPlay();
+}
+
+async function solveAll() {
+  stopPlay();
+  const algos = ['bfs', 'dfs', 'astar'];
+  setStatus('Running all algorithms...', 'solving');
+  document.getElementById('spinner').classList.add('active');
+  allResults = {};
+  for (const algo of algos) {
+    const res = await fetch('/api/solve', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({state: originalState, algorithm: algo})
+    });
+    const data = await res.json();
+    if (!data.error) {
+      allResults[algo] = data;
+      updateStat(algo, data);
+    }
+  }
+  document.getElementById('spinner').classList.remove('active');
+  renderComparison();
+  setStatus('All algorithms complete — comparison ready', 'solved');
+
+  // Animate best (A*)
+  if (allResults.astar) {
+    animStates = allResults.astar.states;
+    animIndex = 0;
+    currentState = [...originalState];
+    renderBoards();
+    updateProgress();
+    startPlay();
+  }
+}
+
+function renderComparison() {
+  const vals = Object.entries(allResults).map(([k, v]) => ({algo: k, moves: v.moves}));
+  if (vals.length < 2) return;
+  const max = Math.max(...vals.map(v => v.moves)) || 1;
+  document.getElementById('bfsCompare').style.display = 'block';
+  for (const {algo, moves} of vals) {
+    const pct = Math.round((moves / max) * 100);
+    document.getElementById(`cmp${algo.charAt(0).toUpperCase()+algo.slice(1)}`).style.width = pct + '%';
+    document.getElementById(`cmp${algo.charAt(0).toUpperCase()+algo.slice(1)}Val`).textContent = moves;
+  }
+}
+
+function updateStat(algo, data) {
+  const cap = algo.charAt(0).toUpperCase() + algo.slice(1);
+  document.getElementById(`${algo}Moves`).textContent = data.moves;
+  document.getElementById(`${algo}Nodes`).textContent = `Nodes: ${data.nodes_explored.toLocaleString()}`;
+  document.getElementById(`${algo}Time`).textContent = `Time: ${data.time_ms}ms`;
+}
+
+function clearStats() {
+  ['bfs','dfs','astar'].forEach(a => {
+    const cap = a.charAt(0).toUpperCase()+a.slice(1);
+    document.getElementById(`${a}Moves`).textContent = '—';
+    document.getElementById(`${a}Nodes`).textContent = 'Nodes: —';
+    document.getElementById(`${a}Time`).textContent = 'Time: —';
+    document.getElementById(`stat${cap}`).classList.remove('active');
+  });
+  document.getElementById('bfsCompare').style.display = 'none';
+  allResults = {};
+  animStates = [];
+  animIndex = 0;
+  updateProgress();
+}
+
+// Playback
+function startPlay() {
+  if (isPlaying) return;
+  if (animIndex >= animStates.length - 1) animIndex = 0;
+  isPlaying = true;
+  document.getElementById('playBtn').textContent = '⏸';
+  playInterval = setInterval(() => {
+    if (animIndex >= animStates.length - 1) {
+      stopPlay();
+      document.getElementById('currentBoard').classList.add('solved');
+      return;
+    }
+    animIndex++;
+    currentState = [...animStates[animIndex]];
+    renderBoards();
+    updateProgress();
+    highlightChangedTile();
+  }, 400);
+}
+
+function stopPlay() {
+  isPlaying = false;
+  document.getElementById('playBtn').textContent = '▶';
+  if (playInterval) { clearInterval(playInterval); playInterval = null; }
+}
+
+function togglePlay() {
+  if (!animStates.length) return;
+  if (isPlaying) stopPlay();
+  else startPlay();
+}
+
+function nextStep() {
+  if (!animStates.length) return;
+  stopPlay();
+  if (animIndex < animStates.length - 1) {
+    animIndex++;
+    currentState = [...animStates[animIndex]];
+    renderBoards();
+    updateProgress();
+    highlightChangedTile();
+  }
+}
+
+function prevStep() {
+  if (!animStates.length) return;
+  stopPlay();
+  if (animIndex > 0) {
+    animIndex--;
+    currentState = [...animStates[animIndex]];
+    renderBoards();
+    updateProgress();
+  }
+}
+
+function seekProgress(e) {
+  if (!animStates.length) return;
+  const rect = e.currentTarget.getBoundingClientRect();
+  const pct = (e.clientX - rect.left) / rect.width;
+  animIndex = Math.round(pct * (animStates.length - 1));
+  currentState = [...animStates[animIndex]];
+  renderBoards();
+  updateProgress();
+}
+
+function updateProgress() {
+  const total = animStates.length;
+  const pct = total > 1 ? (animIndex / (total - 1)) * 100 : 0;
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('stepCounter').textContent = total > 1 ? `${animIndex} / ${total - 1}` : '— / —';
+}
+
+function highlightChangedTile() {
+  const tiles = document.querySelectorAll('#currentBoard .tile');
+  tiles.forEach(t => t.classList.remove('highlight'));
+  if (animIndex > 0) {
+    const prev = animStates[animIndex - 1];
+    const curr = animStates[animIndex];
+    curr.forEach((v, i) => {
+      if (v !== 0 && v !== prev[i]) tiles[i].classList.add('highlight');
+    });
+  }
+}
+
+function setStatus(msg, state) {
+  document.getElementById('statusText').textContent = msg;
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (state ? ` ${state}` : '');
+}
+
+// Image upload
+async function handleImageUpload(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  setStatus('Processing image...', 'solving');
+  document.getElementById('spinner').classList.add('active');
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await fetch('/api/upload_image', {method: 'POST', body: formData});
+  const data = await res.json();
+  document.getElementById('spinner').classList.remove('active');
+  if (data.tiles) {
+    imageTiles = data.tiles;
+    renderBoards();
+    document.getElementById('clearImageBtn').style.display = 'inline-flex';
+    setStatus('Image loaded — tiles are now picture fragments', 'solved');
+    // Add blank tile visual
+    const uploadZone = document.getElementById('uploadZone');
+    uploadZone.style.borderColor = 'var(--accent3)';
+  }
+}
+
+function clearImageMode() {
+  imageTiles = null;
+  document.getElementById('clearImageBtn').style.display = 'none';
+  document.getElementById('fileInput').value = '';
+  document.getElementById('uploadZone').style.borderColor = '';
+  renderBoards();
+  setStatus('Image mode cleared — back to numbered tiles', '');
+}
+
+// Drag over upload
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    document.getElementById('fileInput').files = dt.files;
+    handleImageUpload({target: {files: dt.files}});
+  }
+});
+
+// Init
+window.onload = () => {
+  renderBoard('goalBoard', goalState, false);
+  newPuzzle();
+};
+</script>
+</body>
+</html>
